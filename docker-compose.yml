@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: food-delivery-db
+    environment:
+      POSTGRES_DB: fooddelivery
+      POSTGRES_USER: fooduser
+      POSTGRES_PASSWORD: foodpass
+    ports:
+      - "5432:5432"
+    volumes:
+      - food_delivery_data:/var/lib/postgresql/data
+volumes:
+  food_delivery_data:
