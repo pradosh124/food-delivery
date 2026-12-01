@@ -1,103 +1,68 @@
-# Food Delivery Platform
+# Crave — Food Delivery Platform
 
-A practical food-delivery REST API built with **Java 21, Spring Boot 3, Spring Data JPA and PostgreSQL**. H2 is configured for zero-setup local development.
+A food delivery application evolving from a Java 21 / Spring Boot REST API into a React + Spring Boot microservices architecture.
 
-## Features
-- Create and browse restaurants
-- Add menu items and browse restaurant menus
-- Place an order containing multiple items
-- Calculate totals using database prices (never trust client-submitted prices)
-- Save item-name and unit-price snapshots with each order
-- Fetch orders and customer order history
-- Update order status with basic terminal-state protection
-- Bean Validation and centralized API error responses
-- Swagger / OpenAPI documentation
-- Docker Compose PostgreSQL setup
+## Repository structure
+- frontend/ — React 18 + Vite customer web experience
+- services/discovery-server/ — Spring Cloud Netflix Eureka registry
+- services/api-gateway/ — Spring Cloud Gateway routes
+- services/restaurant-service/ — independent restaurant CRUD service (H2)
+- services/order-service/ — independent order API service (H2)
+- Root src/ — original Spring Boot monolith/MVP retained for backwards compatibility
 
-## Requirements
-- Java 21
-- Maven 3.9+
-- Docker (only needed for PostgreSQL)
+## Run the complete local stack
+Requirements: Docker Desktop with Compose.
+```bash
+docker compose -f docker-compose.microservices.yml up --build
+```
+- React UI: http://localhost:3000
+- Eureka dashboard: http://localhost:8761
+- API Gateway: http://localhost:8081
+- Restaurant service: http://localhost:8082
+- Order service: http://localhost:8083
+- Retained original API: http://localhost:8080
 
-## Run locally with H2
+The React UI currently uses the retained monolith API for full menu browsing and order checkout. The independent services and gateway are the first service-extraction stage.
+
+## Frontend local development
+Requirements: Node.js 20+.
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173. By default, the UI calls the original backend at http://localhost:8080. Start it from the repository root with Java 21 and Maven 3.9+:
 ```bash
 mvn spring-boot:run
 ```
-API: http://localhost:8080  
-Swagger UI: http://localhost:8080/swagger-ui.html  
-H2 console: http://localhost:8080/h2-console (JDBC URL: `jdbc:h2:mem:fooddelivery`, user `sa`, blank password).
+The UI includes restaurant discovery, menu browsing, a working cart, subtotal calculation, checkout against the original order API, and recent-order display. Sample restaurants are shown if the backend is unavailable; checkout requires the API.
 
-## Run with PostgreSQL
+## Microservices topology
+| Component | Port | Responsibility |
+|---|---:|---|
+| Eureka Discovery | 8761 | Service registration |
+| API Gateway | 8081 | Routes /api/restaurants/** and /api/orders/** |
+| Restaurant Service | 8082 | Restaurant CRUD |
+| Order Service | 8083 | Create and query basic orders |
+| Legacy API | 8080 | Original full MVP API used by the current UI |
+
+The extracted services use independent in-memory H2 databases. Data resets when their containers restart.
+
+## API examples
+Create a restaurant:
 ```bash
-docker compose up -d
-mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+curl -X POST http://localhost:8082/api/restaurants -H 'Content-Type: application/json' -d '{"name":"Spice Route","address":"Indiranagar, Bengaluru"}'
 ```
-Default local credentials are `fooduser/foodpass`. Override with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
-
-## API walkthrough
-
-### 1. Create a restaurant
+List restaurants through the gateway:
 ```bash
-curl -X POST http://localhost:8080/api/restaurants -H "Content-Type: application/json" -d '{"name":"Spice Route","address":"Indiranagar, Bengaluru"}'
+curl http://localhost:8081/api/restaurants
 ```
-
-### 2. Add a menu item
+Create a basic order directly in the extracted order service:
 ```bash
-curl -X POST http://localhost:8080/api/restaurants/1/menu -H "Content-Type: application/json" -d '{"name":"Paneer Biryani","description":"Aromatic rice with paneer","price":220.00}'
+curl -X POST http://localhost:8083/api/orders -H 'Content-Type: application/json' -d '{"customerName":"Alex","deliveryAddress":"Indiranagar, Bengaluru","restaurantId":1,"totalAmount":440.00}'
 ```
-
-### 3. Browse restaurants and menu
-```bash
-curl http://localhost:8080/api/restaurants
-curl http://localhost:8080/api/restaurants/1/menu
-```
-
-### 4. Place an order
-```bash
-curl -X POST http://localhost:8080/api/orders -H "Content-Type: application/json" -d '{"customerName":"Alex","deliveryAddress":"Indiranagar, Bengaluru","restaurantId":1,"items":[{"menuItemId":1,"quantity":2}]}'
-```
-
-### 5. Track order / update status
-```bash
-curl http://localhost:8080/api/orders/1
-curl -X PATCH http://localhost:8080/api/orders/1/status -H "Content-Type: application/json" -d '{"status":"PREPARING"}'
-```
-Status values: `PLACED`, `CONFIRMED`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `CANCELLED`.
-
-### 6. List a customer's orders
-```bash
-curl "http://localhost:8080/api/orders?customerName=Alex"
-```
-
-## Endpoint summary
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /api/restaurants | List restaurants |
-| POST | /api/restaurants | Create restaurant |
-| GET | /api/restaurants/{id} | Restaurant details |
-| GET | /api/restaurants/{id}/menu | List available menu items |
-| POST | /api/restaurants/{id}/menu | Add menu item |
-| POST | /api/orders | Place order |
-| GET | /api/orders/{id} | Get order |
-| GET | /api/orders?customerName=Alex | Customer order history |
-| PATCH | /api/orders/{id}/status | Update order status |
-
-## Architecture
-
-```text
-Client
-  |
-REST Controllers
-  |
-Services (business rules + transactions)
-  |
-Spring Data JPA Repositories
-  |
-H2 / PostgreSQL
-```
-
-The order service checks that all menu items belong to the chosen restaurant, validates availability, calculates the total from persisted prices, and saves the order and its line-item snapshots in one transaction.
 
 ## Current scope and next steps
-This is an educational backend MVP, not a production marketplace. Authentication/authorization, payment gateway integration, persistent carts, delivery-partner assignment, inventory locking, event streaming, Flyway migrations, observability and deployment automation are not included yet. The status endpoint uses basic terminal-state protection; implement a strict transition state machine before production.
+This is an evolving portfolio project, not yet a production-ready marketplace. The React checkout is currently wired to the retained monolith API (port 8080) for its full menu-item order payload. The extracted microservice APIs are an initial service boundary: restaurant menu-item management and cross-service order validation/pricing still need to be migrated before the UI can use the gateway end-to-end. The extracted order service currently accepts a supplied total and must be changed to calculate prices from trusted menu data.
+
+Not yet included: authentication/authorization, payment provider, delivery-partner tracking, durable PostgreSQL migrations, Kafka/outbox, Redis, distributed tracing, resilient retry/circuit-breaker policies, CI/CD, and production secrets management. Add Flyway, security, service-to-service contracts, and integration tests before production use.
