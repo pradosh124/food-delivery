@@ -1,0 +1,26 @@
+services:
+  discovery-server:
+    build: ./services/discovery-server
+    ports: ["8761:8761"]
+  restaurant-service:
+    build: ./services/restaurant-service
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+    depends_on: [discovery-server]
+    ports: ["8082:8082"]
+  order-service:
+    build: ./services/order-service
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+    depends_on: [discovery-server]
+    ports: ["8083:8083"]
+  api-gateway:
+    build: ./services/api-gateway
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+    depends_on: [discovery-server, restaurant-service, order-service]
+    ports: ["8081:8081"]
+  frontend:
+    build: ./frontend
+    depends_on: [api-gateway]
+    ports: ["3000:80"]
